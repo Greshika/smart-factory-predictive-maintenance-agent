@@ -1,0 +1,717 @@
+{
+  "name": "Smart Factory Fault Detection and Maintenance Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "factory-alert",
+        "options": {}
+      },
+      "id": "d9b9eb07-2757-468c-ab1b-2b5e7ad9df5a",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        -224,
+        -176
+      ],
+      "webhookId": "7c44608d-ecfc-4a64-9b41-51ab0296fb55"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "\nconst data = $json.body ?? $json;\n\nconst machineId = data.machine_id;\nconst temperature = Number(data.temperature);\nconst vibration = Number(data.vibration);\n\nconst errors = [];\n\nif (\n  typeof machineId !== \"string\" ||\n  !/^MACHINE_[A-Z0-9]+$/.test(machineId)\n) {\n  errors.push(\"Invalid or missing machine ID\");\n}\n\nif (\n  data.temperature === undefined ||\n  data.temperature === null ||\n  data.temperature === \"\" ||\n  !Number.isFinite(temperature) ||\n  temperature < 0 ||\n  temperature > 200\n) {\n  errors.push(\"Invalid temperature reading\");\n}\n\nif (\n  data.vibration === undefined ||\n  data.vibration === null ||\n  data.vibration === \"\" ||\n  !Number.isFinite(vibration) ||\n  vibration < 0 ||\n  vibration > 50\n) {\n  errors.push(\"Invalid vibration reading\");\n}\n\nreturn {\n  json: {\n    machine_id: machineId,\n    temperature,\n    vibration,\n    timestamp: data.timestamp ?? new Date().toISOString(),\n    valid: errors.length === 0,\n    errors,\n    temperature_abnormal: Number.isFinite(temperature) && temperature > 70,\n    vibration_abnormal: Number.isFinite(vibration) && vibration > 5,\n    critical_temperature: Number.isFinite(temperature) && temperature >= 110\n  }\n};\n"
+      },
+      "id": "d81c2000-ffc7-4a53-86e6-d9f316e1717e",
+      "name": "Guardrail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        -176
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "8b30aa75-d20d-4c5a-80ca-e3417ef896ce",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "93279afc-b6ad-4e7c-afe4-582019270e1d",
+      "name": "If",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        224,
+        -176
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "996f2156-1f80-478c-81a3-db631d18ae51",
+              "name": "text",
+              "value": "Machine MACHINE_101 previously experienced excessive vibration due to a worn-out bearing. The maintenance team replaced the bearing, and vibration returned to normal.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "97cce006-6535-449b-8986-7ce16b24aecc",
+      "name": "Edit Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        16,
+        -464
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "memoryKey": {
+          "__rl": true,
+          "value": "factory_maintenance_key",
+          "mode": "list"
+        },
+        "embeddingBatchSize": 100
+      },
+      "id": "1c0ada94-b9ed-48df-80a3-5e658ebd6ab7",
+      "name": "Simple Vector Store",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.4,
+      "position": [
+        448,
+        -256
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "933f994b-4ebd-42a0-a829-863aa500c66c",
+      "name": "Embeddings Google Gemini",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        448,
+        32
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "7Ua01q4q0VXl4q5L",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $('Edit Fields').first().json.text }}",
+        "options": {}
+      },
+      "id": "d5ea174f-520e-4421-8fea-6a140c7e52aa",
+      "name": "Default Data Loader",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        592,
+        -16
+      ]
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        -192,
+        -560
+      ],
+      "id": "0aa405c9-47d4-4971-b913-a2fbe0043885",
+      "name": "Embeddings Google Gemini1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "7Ua01q4q0VXl4q5L",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        176,
+        -560
+      ],
+      "id": "f09ee9f9-1216-4b1f-8ddd-1997c8b8c59f",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "7Ua01q4q0VXl4q5L",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "memoryKey": {
+          "__rl": true,
+          "value": "factory_maintenance_key",
+          "mode": "list",
+          "cachedResultName": "factory_maintenance_key"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreInMemory",
+      "typeVersion": 1.4,
+      "position": [
+        -192,
+        -784
+      ],
+      "id": "b7aaf85b-09ba-48d7-85e0-6afbd1ce1bec",
+      "name": "Retrieve Maintenance History"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Review the following maintenance analysis.\n\nMAINTENANCE AGENT REPORT:\n\n{{ $json.output }}\n\nEvaluate the report for:\n1. Correct interpretation of sensor readings.\n2. Evidence supporting the possible cause.\n3. Use of maintenance history.\n4. Safety of recommended actions.\n5. Need for human approval.\n\nReturn:\nDecision: ACCEPT or REJECT\nIssues Found:\nSafety Concerns:\nSuggested Corrections:\nReason:\nYour first line MUST be exactly one of these:\n\nDecision: ACCEPT\nDecision: REJECT\n\nNever write ACCEPT or REJECT anywhere else in the response.",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        736,
+        -816
+      ],
+      "id": "241c16d3-fafa-4c3b-a9a8-a5cfd1ec799a",
+      "name": "critic agent"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        736,
+        -592
+      ],
+      "id": "24c49ad8-de6c-4e52-b624-069a922f35c5",
+      "name": "Google Gemini Chat Model1",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "7Ua01q4q0VXl4q5L",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5807d1bb-0ed4-44d3-9974-48dbaf2c47d6",
+              "name": "attempt",
+              "value": 1,
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1328,
+        -336
+      ],
+      "id": "616d5cbe-473e-4add-8b15-ada0664b2bcc",
+      "name": "Initialize Retry"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a Smart Factory Maintenance Agent.\n\nYour job is to analyze machine sensor readings and identify possible faults.\n\nUse the maintenance history tool to search for previous failures involving the same machine or similar symptoms.\n\nAnalyze:\n- Machine ID\n- Temperature\n- Vibration\n- Previous maintenance records\n\nRules:\n1. Temperature above 70°C is abnormal.\n2. Vibration above 5 mm/s is abnormal.\n3. Temperature at or above 110°C is critical.\n4. Compare current readings with historical maintenance records.\n5. Identify possible causes of the fault.\n6. Recommend suitable maintenance actions.\n7. Never claim a fault is confirmed without sufficient evidence.\n8. Never perform machine shutdown or physical repairs. Request human approval for high-risk actions.\n\nReturn your answer in this format:\n\nMachine ID:\nDetected Problem:\nPossible Cause:\nHistorical Evidence:\nRecommended Maintenance:\nRisk Level:\nHuman Approval Required:\nCURRENT MACHINE ALERT:\n\nMachine ID: {{ $json.machine_id }}\nTemperature: {{ $json.temperature }} °C\nVibration: {{ $json.vibration }} mm/s\nTimestamp: {{ $json.timestamp }}\n\nTemperature Abnormal: {{ $json.temperature_abnormal }}\nVibration Abnormal: {{ $json.vibration_abnormal }}\nCritical Temperature: {{ $json.critical_temperature }}\n\nAnalyze these actual readings and search the maintenance history tool.",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        176,
+        -816
+      ],
+      "id": "d063f654-f01a-45b0-86d2-884a1d18faf5",
+      "name": "Maintenance Agent"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "ad32e3d0-1bad-4e52-b81c-0e56fb8ddba1",
+              "leftValue": "={{ $json.attempt }}",
+              "rightValue": 3,
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        464,
+        -816
+      ],
+      "id": "d16a6985-90d5-469a-9f23-5f9a27e781a4",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "dc50aa51-16a5-4f4b-8d3d-ad60b56a372d",
+              "name": "attempt",
+              "value": "={{ $json.attempt + 1 }}",
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        48,
+        -1104
+      ],
+      "id": "801d33cd-a263-450e-9be2-546cbe865c1c",
+      "name": "Increment Attempt"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "dc50aa51-16a5-4f4b-8d3d-ad60b56a372d",
+              "name": "attempt",
+              "value": "={{ $json.attempt }}",
+              "type": "number"
+            },
+            {
+              "id": "f23ff652-0850-459c-8c8a-b98f38c054b2",
+              "name": "status",
+              "value": "REQUIRES_HUMAN_REVIEW",
+              "type": "string"
+            },
+            {
+              "id": "fe3c8b1c-9d08-4de0-bc8d-3894653a3866",
+              "name": "message",
+              "value": "Rejected after 3 attempts. Human intervention required.",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        336,
+        -1136
+      ],
+      "id": "d5b49b1b-c623-4d70-aaf1-ec5e4b837078",
+      "name": "Human Intervention Required"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "b90bf0d2-172f-4de4-bd28-a8ae0b4efe5c",
+              "leftValue": "={{ $json.attempt }}",
+              "rightValue": 3,
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1536,
+        -720
+      ],
+      "id": "db66d1cd-4d2f-4586-a948-c4dbd41bdddd",
+      "name": "Retry Limit"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1485879a-43d1-472f-bc39-72974c899b74",
+              "name": "status",
+              "value": "APPROVED",
+              "type": "string"
+            },
+            {
+              "id": "e5804bc2-c70f-4fa9-98cd-a6807f04eb7f",
+              "name": "decision",
+              "value": "={{ $json.output }}",
+              "type": "string"
+            },
+            {
+              "id": "e8a864ea-2bc5-4bcc-86e5-bff52e63e3e3",
+              "name": "attempt",
+              "value": "={{ $('Critic Decision').item.json.attempt }}",
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1536,
+        -912
+      ],
+      "id": "643f16b2-82c9-4cdc-b9e7-799105c3148c",
+      "name": "Final Approved Result"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "e21d8984-f5ce-4eb5-8fdd-1d9684c898b2",
+              "leftValue": "={{ $json.output }}",
+              "rightValue": "ACCEPT",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1312,
+        -816
+      ],
+      "id": "a1d0c70b-564b-4374-a546-923f8dccffbc",
+      "name": "Critic Decision"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {
+          "includeUnpaired": false
+        }
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.3,
+      "position": [
+        1088,
+        -816
+      ],
+      "id": "c4891c91-91ac-4148-a12f-8442f4eaa4ed",
+      "name": "Preserve Retry Counter"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Guardrail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardrail": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Initialize Retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Simple Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Simple Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Simple Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini1": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Retrieve Maintenance History",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Maintenance Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retrieve Maintenance History": {
+      "ai_tool": [
+        [
+          {
+            "node": "Maintenance Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "critic agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "critic agent": {
+      "main": [
+        [
+          {
+            "node": "Preserve Retry Counter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Maintenance Agent": {
+      "main": [
+        [
+          {
+            "node": "critic agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize Retry": {
+      "main": [
+        [
+          {
+            "node": "Maintenance Agent",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Preserve Retry Counter",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Increment Attempt": {
+      "main": [
+        [
+          {
+            "node": "Maintenance Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retry Limit": {
+      "main": [
+        [
+          {
+            "node": "Increment Attempt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Human Intervention Required",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Final Approved Result": {
+      "main": [
+        []
+      ]
+    },
+    "Critic Decision": {
+      "main": [
+        [
+          {
+            "node": "Final Approved Result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Retry Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preserve Retry Counter": {
+      "main": [
+        [
+          {
+            "node": "Critic Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "e970e5f7-f50e-4956-8925-8c8660fc5972",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "c2dc4a064f5e2715cbfdb3e0ed89a0f23a3bb6a4b549603e9e3db6a4e79425df"
+  },
+  "nodeGroups": [],
+  "id": "QbYCB6CueEAvx08I",
+  "tags": []
+}
